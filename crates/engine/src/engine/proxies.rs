@@ -114,6 +114,10 @@ impl Engine {
                 .map(|mapping| mapping.map(Value::Object));
         }
         let path = home.join("config.yaml");
+        #[cfg(feature = "mc2-lowmem")]
+        let path = concord_common::sync::lock(&self.config.started_from)
+            .as_ref()
+            .map_or(path, |(_, file)| file.clone());
         ops::on_parse_stack(move || ops::configured_proxy(&home, &path, &name))
             .await?
             .map(|mapping| mapping.map(Value::Object))

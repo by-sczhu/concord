@@ -547,6 +547,85 @@ fn a_no_resolve_check_before_the_lookup_stays_unanswered() {
 }
 
 #[test]
+#[cfg(feature = "mc2-lowmem")]
+fn mc2_dat_matches_and_reloads_without_mutating_an_active_program() {
+    fn group(code: &str, networks: &[(&[u8], u8)], inverse: bool) -> Vec<u8> {
+        let mut row = vec![10, code.len() as u8];
+        row.extend(code.as_bytes());
+        for (ip, prefix) in networks {
+            row.extend([18, (ip.len() + 4) as u8, 10, ip.len() as u8]);
+            row.extend_from_slice(ip);
+            row.extend([16, *prefix]);
+        }
+        if inverse {
+            row.extend([24, 1]);
+        }
+        let mut bytes = vec![10, row.len() as u8];
+        bytes.extend(row);
+        bytes
+    }
+    let kit = Kit::new();
+    let path = kit.dir.path().join("GeoIP.dat");
+    let v6 = "2001:db8::".parse::<std::net::Ipv6Addr>().unwrap().octets();
+    let mut data = group(
+        "CN",
+        &[(&[192, 0, 2, 0], 24), (&v6, 32), (&[192, 0, 2, 128], 25)],
+        false,
+    );
+    data.extend(group("PRIVATE", &[(&[192, 168, 0, 0], 16)], false));
+    data.extend(group("OTHER", &[(&[192, 0, 2, 0], 24)], true));
+    std::fs::write(&path, data).unwrap();
+    let lines = ["GEOIP,CN,A,no-resolve", "MATCH,W"];
+    let program = kit.compile(&lines, 8);
+    for ip in [
+        "192.0.2.0",
+        "192.0.2.255",
+        "::ffff:192.0.2.1",
+        "2001:db8::42",
+    ] {
+        assert_eq!(accepted(&kit, &program, &Flow::ip(ip)), pick(0, "A"));
+    }
+    for ip in ["192.0.3.0", "2001:db9::1"] {
+        assert_eq!(accepted(&kit, &program, &Flow::ip(ip)), pick(1, "W"));
+    }
+    let unresolved = drive(
+        &program,
+        &kit.geo,
+        &resolving("test.invalid", "192.0.2.1"),
+        true,
+    );
+    assert_eq!(
+        (unresolved.ip_lookups, unresolved.accepted),
+        (0, pick(1, "W"))
+    );
+    for line in ["GEOIP,!CN,A", "GEOIP,OTHER,A", "SRC-GEOIP,PRIVATE,A"] {
+        let p = kit.compile(&[line, "MATCH,W"], 8);
+        assert_eq!(accepted(&kit, &p, &Flow::ip("198.51.100.1")), pick(0, "A"));
+    }
+    write_geoip(&kit, &[("1.0.0.0", 8, "ZZ")]);
+    let fallback = kit.compile(&["GEOIP,ZZ,A", "MATCH,W"], 8);
+    assert_eq!(
+        accepted(&kit, &fallback, &Flow::ip("1.2.3.4")),
+        pick(0, "A")
+    );
+    std::fs::write(&path, group("CN", &[(&[198, 51, 100, 0], 24)], false)).unwrap();
+    let changed = kit.compile(&lines, 8);
+    assert_eq!(
+        accepted(&kit, &changed, &Flow::ip("192.0.2.8")),
+        pick(1, "W")
+    );
+    assert_eq!(
+        accepted(&kit, &program, &Flow::ip("192.0.2.8")),
+        pick(0, "A")
+    );
+    std::fs::write(&path, group("CN", &[(&[1, 2, 3, 4], 33)], false)).unwrap();
+    assert!(matches!(
+        compile_err(&kit, &lines, &[]),
+        CompileError::Geo { .. }
+    ));
+}
+
+#[test]
 fn geoip_lan_needs_no_database() {
     let kit = Kit::new();
     let program = kit.compile(&["GEOIP,LAN,L", "MATCH,W"], 8);

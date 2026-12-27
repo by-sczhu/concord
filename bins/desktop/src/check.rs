@@ -59,9 +59,11 @@ pub async fn run(options: Options) -> ExitCode {
         #[cfg(not(feature = "mc2-lowmem"))]
         home: None,
         #[cfg(feature = "mc2-lowmem")]
-        home: options
-            .home
-            .map(|p| std::sync::Arc::new(concord_platform::HomeDir::new(p))),
+        home: options.home.map(|p| {
+            std::sync::Arc::new(concord_platform::HomeDir::new(
+                std::path::absolute(&p).unwrap_or_else(|_| p.into()),
+            ))
+        }),
         platform: if options.android {
             concord_engine::Platform::Android
         } else {

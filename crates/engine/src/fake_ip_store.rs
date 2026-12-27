@@ -9,6 +9,17 @@ use concord_platform::HomeDir;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+fn cache_name(name: &str) -> &str {
+    if cfg!(feature = "mc2-lowmem") {
+        match name {
+            "fake-ip.cache" => return "concord-mc2-fake-ip.cache",
+            "fake-ip6.cache" => return "concord-mc2-fake-ip6.cache",
+            _ => {}
+        }
+    }
+    name
+}
+
 const FLUSH_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 /// The `store-fake-ip` files of the engine, written by one config's saver at a time: a config
@@ -39,7 +50,7 @@ fn commit<'a>(
         let Some((version, bytes)) = pool.pending() else {
             continue;
         };
-        match write(name, &bytes) {
+        match write(cache_name(name), &bytes) {
             Ok(()) => pool.mark_saved(version),
             Err(err) => tracing::warn!("[FakeIP] save {name} failed: {err}"),
         }
@@ -87,7 +98,7 @@ impl FakeIpStore {
             },
             || {
                 for (name, pool) in cold {
-                    if let Ok(bytes) = home.read(home.join(name))
+                    if let Ok(bytes) = home.read(home.join(cache_name(name)))
                         && !pool.restore(&bytes)
                     {
                         tracing::warn!(

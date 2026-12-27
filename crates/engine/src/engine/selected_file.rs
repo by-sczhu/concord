@@ -21,7 +21,12 @@ impl SelectedFile {
         }
         let home = home.clone();
         let opened = tokio::task::spawn_blocking(move || {
-            StringMapFile::open(home, "selected.bin", usize::MAX)
+            let name = if cfg!(feature = "mc2-lowmem") {
+                "concord-mc2-selected.bin"
+            } else {
+                "selected.bin"
+            };
+            StringMapFile::open(home, name, usize::MAX)
         })
         .await
         .map_err(io::Error::other)
