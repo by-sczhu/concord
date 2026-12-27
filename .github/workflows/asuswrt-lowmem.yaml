@@ -91,7 +91,10 @@ jobs:
           export AR_${TARGET//-/_}="${PREFIX}-ar"
           cargo_target=${TARGET^^}
           export CARGO_TARGET_${cargo_target//-/_}_LINKER="${PREFIX}-gcc"
-          export CARGO_TARGET_${cargo_target//-/_}_RUSTFLAGS="-Ctarget-feature=+crt-static -Clink-arg=-static -Clink-arg=-static-libstdc++ -Clink-arg=-static-libgcc"
+          flags="-Ctarget-feature=+crt-static -Clink-arg=-static -Clink-arg=-static-libstdc++ -Clink-arg=-static-libgcc"
+          # Match the cross sysroot's 64-bit time_t on 32-bit musl, including BoringSSL's bindings.
+          if [[ "$TARGET" == armv7-* ]]; then flags+=" --cfg=libc_unstable_musl_v1_2"; fi
+          export CARGO_TARGET_${cargo_target//-/_}_RUSTFLAGS="$flags"
           export MC2_REV="${GITHUB_SHA:0:12}"
           cargo build --locked --no-default-features --features "$FEATURES" \
             --profile "$PROFILE" --target "$TARGET" -p concord-desktop

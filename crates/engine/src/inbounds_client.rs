@@ -11,7 +11,12 @@ use concord_tls::TrustStore;
 
 use crate::faults::ServiceFault;
 
-pub(crate) type Carried = ();
+#[derive(Default)]
+pub(crate) struct Carried;
+
+impl Carried {
+    pub(crate) fn retire_untaken(&self, _next: &Self) {}
+}
 
 pub(crate) struct InboundEnv<'a> {
     pub home: &'a Arc<HomeDir>,

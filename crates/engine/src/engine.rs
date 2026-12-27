@@ -68,7 +68,7 @@ mod status;
 mod test_support;
 #[cfg(test)]
 pub(crate) mod tests;
-#[cfg_attr(feature = "asuswrt-client", path = "tun_client.rs")]
+#[cfg_attr(feature = "asuswrt-client", path = "engine/tun_client.rs")]
 mod tun;
 #[cfg(all(test, unix, not(feature = "asuswrt-client")))]
 mod tun_tests;
