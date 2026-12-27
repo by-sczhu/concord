@@ -2,6 +2,8 @@
 //! (where mihomo downloads it); until loaded, rules that need it do not match.
 
 pub(crate) mod dat;
+#[cfg(feature = "mc2-lowmem")]
+mod mc2;
 mod mmdb;
 mod regexes;
 
@@ -211,6 +213,8 @@ struct DefaultGeoOpener;
 impl GeoOpener for DefaultGeoOpener {}
 
 pub enum Country {
+    #[cfg(feature = "mc2-lowmem")]
+    Dat(Arc<mc2::Networks>),
     Lan,
     Code(Box<str>),
 }
@@ -219,6 +223,8 @@ impl Country {
     /// `codes` keeps what the database holds for `ip` from one condition to the next.
     pub fn matches(&self, ip: IpAddr, geo: &GeoStore, codes: &mut Option<Vec<String>>) -> bool {
         match self {
+            #[cfg(feature = "mc2-lowmem")]
+            Country::Dat(group) => group.matches(ip),
             Country::Lan => is_lan(ip),
             Country::Code(country) => codes
                 .get_or_insert_with(|| geo.country_codes(ip))
@@ -238,6 +244,8 @@ pub struct GeoMemory {
 pub struct GeoStore {
     opener: ArcSwap<Arc<dyn GeoOpener>>,
     dir: ArcSwap<PathBuf>,
+    #[cfg(feature = "mc2-lowmem")]
+    dat: Mutex<Option<mc2::Database>>,
     mmdb: ArcSwapOption<IpDb>,
     asn: ArcSwapOption<AsnDb>,
     /// The configs hold the slots: a category is in use while one of them does.
@@ -274,6 +282,8 @@ impl GeoStore {
         GeoStore {
             opener: ArcSwap::from_pointee(default),
             dir: ArcSwap::from_pointee(dir.into()),
+            #[cfg(feature = "mc2-lowmem")]
+            dat: Mutex::default(),
             mmdb: ArcSwapOption::empty(),
             asn: ArcSwapOption::empty(),
             sites: Mutex::default(),
@@ -419,6 +429,15 @@ impl GeoStore {
         let name = name.to_lowercase();
         if name == "lan" {
             return Ok(Country::Lan);
+        }
+        #[cfg(feature = "mc2-lowmem")]
+        {
+            if let Some(group) = self.dat_country(&name)? {
+                return Ok(Country::Dat(group));
+            }
+            if name == "private" {
+                return Ok(Country::Lan);
+            }
         }
         self.ensure(GeoFile::Mmdb)?;
         Ok(Country::Code(name.into()))

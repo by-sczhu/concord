@@ -126,11 +126,24 @@ pub async fn run(control: Arc<Control>, options: Options) -> ExitCode {
         None => ExitCode::SUCCESS,
         Some(Ok(home)) => {
             eprintln!("[INFO] started");
-            serve(&control, &options, &home, terminated, hangup).await;
+            let serving = serve(&control, &options, &home, terminated, hangup);
+            #[cfg(all(feature = "mc2-lowmem", target_os = "linux"))]
+            tokio::select! {
+                () = serving => (),
+                () = concord_controller::RESTART.notified() => {
+                    super::mc2::RESTART.store(true, std::sync::atomic::Ordering::Release);
+                }
+            }
+            #[cfg(not(all(feature = "mc2-lowmem", target_os = "linux")))]
+            serving.await;
             ExitCode::SUCCESS
         }
         Some(Err(message)) => {
-            eprintln!("[ERROR] {message}");
+            if cfg!(feature = "mc2-lowmem") {
+                eprintln!("Parse config error: {message}");
+            } else {
+                eprintln!("[ERROR] {message}");
+            }
             ExitCode::FAILURE
         }
     };
@@ -197,13 +210,14 @@ async fn load(control: &Control, options: &Options, home: &Path) -> Result<(), S
         // A profile that loads but cannot be built falls back while no config is in force: the
         // core runs the built-in default, which a controller can replace.
         Err(err)
-            if matches!(
-                err.data,
-                ErrorData::Rejected {
-                    fell_back: Some(true),
-                    ..
-                }
-            ) =>
+            if !cfg!(feature = "mc2-lowmem")
+                && matches!(
+                    err.data,
+                    ErrorData::Rejected {
+                        fell_back: Some(true),
+                        ..
+                    }
+                ) =>
         {
             eprintln!(
                 "[ERROR] {}: {err}; running the built-in default",

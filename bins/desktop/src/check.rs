@@ -20,18 +20,24 @@ it does not.
 #[derive(Debug, PartialEq)]
 pub struct Options {
     pub config: String,
+    #[cfg(feature = "mc2-lowmem")]
+    pub home: Option<String>,
     pub android: bool,
     pub document: bool,
 }
 
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, &'static str> {
     let mut config = None;
+    #[cfg(feature = "mc2-lowmem")]
+    let mut home = None;
     let mut android = false;
     let mut document = false;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-c" | "--config" => config = Some(args.next().ok_or("-c needs a value")?),
+            #[cfg(feature = "mc2-lowmem")]
+            "-d" => home = Some(args.next().ok_or("-d needs a value")?),
             "--android" => android = true,
             "--document" => document = true,
             _ => return Err("an argument -t does not take"),
@@ -39,6 +45,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, &'static
     }
     Ok(Options {
         config: config.ok_or("-t needs -c <file>")?,
+        #[cfg(feature = "mc2-lowmem")]
+        home,
         android,
         document,
     })
@@ -48,7 +56,12 @@ pub async fn run(options: Options) -> ExitCode {
     use concord_engine::ops::{LoadContext, check_config, check_document};
     let scope = concord_platform::CallerScope::Standalone;
     let context = LoadContext {
+        #[cfg(not(feature = "mc2-lowmem"))]
         home: None,
+        #[cfg(feature = "mc2-lowmem")]
+        home: options
+            .home
+            .map(|p| std::sync::Arc::new(concord_platform::HomeDir::new(p))),
         platform: if options.android {
             concord_engine::Platform::Android
         } else {
@@ -92,6 +105,8 @@ mod tests {
             parse(args(&["-c", "a.yaml", "--android"])),
             Ok(Options {
                 config: "a.yaml".into(),
+                #[cfg(feature = "mc2-lowmem")]
+                home: None,
                 android: true,
                 document: false,
             })

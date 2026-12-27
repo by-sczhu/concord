@@ -42,9 +42,10 @@ jobs:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: aarch64-unknown-linux-musl-gcc
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS: -Ctarget-feature=+crt-static -Clink-arg=-static -Clink-arg=-static-libstdc++ -Clink-arg=-static-libgcc
         run: |
-          cargo build --locked --release --target "$TARGET" -p concord-desktop
+          export MC2_REV="${GITHUB_SHA:0:12}"
+          cargo build --locked --profile lowmem --target "$TARGET" -p concord-desktop --features mc2-lowmem
           mkdir out
-          cp "target/$TARGET/release/concord" out/clash
+          cp "target/$TARGET/lowmem/concord" out/clash
           cd out
           readelf -hlWd clash | tee ELF.txt
           grep -q AArch64 ELF.txt
@@ -74,6 +75,7 @@ jobs:
           sha256sum -c SHA256SUMS
           chmod +x clash
           uname -m
+          ./clash -v
           ./clash --version
           printf 'mixed-port: 18380\nexternal-controller: 127.0.0.1:19090\nrules: ["MATCH,DIRECT"]\n' > sample.yaml
           ./clash run -d "$PWD" -f sample.yaml &

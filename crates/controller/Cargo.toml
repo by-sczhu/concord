@@ -11,6 +11,9 @@ repository.workspace = true
 [lib]
 doctest = false
 
+[features]
+mc2-lowmem = []
+
 [dependencies]
 concord-api = { workspace = true }
 concord-common = { workspace = true, features = ["io"] }

@@ -78,7 +78,19 @@ impl Routes {
             (&Method::GET, ["dns", "query"]) => self.dns_query(&request).await,
             (&Method::GET, ["ui", ..]) if self.ui.is_some() => not_found_text(),
             (_, ["ui", ..]) if self.ui.is_some() => method_not_allowed(),
-            (_, ["restart" | "upgrade" | "debug" | "storage" | "ui", ..]) => unsupported(),
+            #[cfg(all(feature = "mc2-lowmem", target_os = "linux"))]
+            (&Method::POST, ["restart"]) if !self.control.host_owned() => {
+                self.sessions.spawn(async {
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                    crate::RESTART.notify_one();
+                });
+                empty(StatusCode::NO_CONTENT)
+            }
+            #[cfg(feature = "mc2-lowmem")]
+            (_, ["upgrade", ..]) => error(StatusCode::FORBIDDEN, "MC2 manages upgrades"),
+            #[cfg(not(feature = "mc2-lowmem"))]
+            (_, ["upgrade", ..]) => unsupported(),
+            (_, ["restart" | "debug" | "storage" | "ui", ..]) => unsupported(),
             (
                 _,
                 []

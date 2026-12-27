@@ -98,6 +98,8 @@ pub(crate) async fn read_profile(
         };
         let modules =
             saved_modules.unwrap_or_else(|| module_texts(&home, &raw.mitm, context.module_limit()));
+        #[cfg(feature = "mc2-lowmem")]
+        let text = text.filter(|_| host);
         let save = text.map(|text| (text, modules.clone()));
         let mut profile = match load_profile(raw, &context, modules) {
             Ok(profile) => profile,

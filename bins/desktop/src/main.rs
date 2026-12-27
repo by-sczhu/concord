@@ -5,6 +5,8 @@
 //! `check`.
 
 mod check;
+#[cfg(feature = "mc2-lowmem")]
+mod mc2;
 mod standalone;
 
 use std::io::BufRead;
@@ -44,6 +46,15 @@ pub static MALLOC_CONF: Option<&'static libc::c_char> = Some({
 fn main() -> ExitCode {
     #[cfg(unix)]
     concord_platform::unblock_control_signals();
+    #[cfg(feature = "mc2-lowmem")]
+    let mut args = match mc2::arguments(std::env::args().skip(1).collect()) {
+        Ok(args) => args.into_iter(),
+        Err(reason) => {
+            eprintln!("[ERROR] {reason}");
+            return ExitCode::FAILURE;
+        }
+    };
+    #[cfg(not(feature = "mc2-lowmem"))]
     let mut args = std::env::args().skip(1);
     let Some(first) = args.next() else {
         eprintln!("Arguments error");
@@ -52,6 +63,15 @@ fn main() -> ExitCode {
     if concord_platform::is_setuid_elevated() && (first == "-t" || first == "run") {
         eprintln!("[ERROR] standalone modes are disabled when running setuid");
         return ExitCode::FAILURE;
+    }
+    #[cfg(feature = "mc2-lowmem")]
+    if first == "-v" && args.len() == 0 {
+        println!(
+            "Concord v{}-mc2-lowmem.{}",
+            concord_engine::VERSION,
+            option_env!("MC2_REV").unwrap_or("local")
+        );
+        return ExitCode::SUCCESS;
     }
     if first == "--version" && args.next().is_none() {
         println!("{}", concord_engine::VERSION);
@@ -97,6 +117,11 @@ fn block_on<F: Future<Output = ExitCode>>(work: impl FnOnce() -> F) -> ExitCode 
     concord_platform::raise_fd_limit();
     let workers = concord_platform::available_cpus().map_or(1, |count| count.get());
     let mut builder = Builder::new_multi_thread();
+    #[cfg(feature = "mc2-lowmem")]
+    let workers = {
+        builder.max_blocking_threads(12);
+        workers.min(2)
+    };
     if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
         builder.worker_threads(workers);
     }
@@ -111,19 +136,33 @@ fn block_on<F: Future<Output = ExitCode>>(work: impl FnOnce() -> F) -> ExitCode 
     // Dropping the runtime would wait without limit for its blocking threads, and one may be reading a pipe
     // that nobody ever writes to.
     runtime.shutdown_timeout(EXIT_CLEANUP_TIMEOUT);
+    #[cfg(all(feature = "mc2-lowmem", target_os = "linux"))]
+    if code == ExitCode::SUCCESS && mc2::RESTART.load(std::sync::atomic::Ordering::Acquire) {
+        use std::os::unix::process::CommandExt;
+        let err = std::process::Command::new(
+            std::env::current_exe().unwrap_or_else(|_| "/proc/self/exe".into()),
+        )
+        .args(std::env::args_os().skip(1))
+        .exec();
+        eprintln!("[ERROR] restart: {err}");
+        return ExitCode::FAILURE;
+    }
     code
 }
 
 /// `errors_to_stderr` echoes error logs to stderr whether or not a `log.watch` is open.
 /// `profile_controller` is set when no host drives the core.
 fn control(errors_to_stderr: bool, profile_controller: bool) -> Arc<Control> {
-    let bus = EventBus::new();
+    let host = concord_engine::HostProfile::native();
+    #[cfg(feature = "mc2-lowmem")]
+    let host = mc2::limits(host);
+    let bus = EventBus::with_capacities(host.resources.events.unwrap_or_default());
     let bridge = LogBridge::new(bus.gate().clone(), bus.clone(), errors_to_stderr);
     let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry().with(bridge));
 
     let engine = Engine::new(EngineConfig {
         sink: bus.clone(),
-        host: concord_engine::HostProfile::native(),
+        host,
         platform: Arc::new(concord_platform::NativePlatform::new()),
     });
     Control::new(

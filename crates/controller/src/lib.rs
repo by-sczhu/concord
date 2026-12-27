@@ -32,7 +32,13 @@ use tokio_util::task::TaskTracker;
 use crate::routes::Routes;
 
 /// Connections served at once, WebSockets included; more wait to be accepted.
-const MAX_SESSIONS: usize = 256;
+const MAX_SESSIONS: usize = if cfg!(feature = "mc2-lowmem") {
+    32
+} else {
+    256
+};
+#[cfg(all(feature = "mc2-lowmem", target_os = "linux"))]
+pub static RESTART: tokio::sync::Notify = tokio::sync::Notify::const_new();
 /// For a request's head, an idle keep-alive wait and a request's body.
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(30);
 

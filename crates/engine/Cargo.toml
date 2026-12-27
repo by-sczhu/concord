@@ -12,6 +12,7 @@ repository.workspace = true
 doctest = false
 
 [features]
+mc2-lowmem = ["concord-rules/mc2-lowmem"]
 default = ["script"]
 # JavaScript in MITM modules and DNS scripts. A host that leaves it out links no script engine.
 script = ["concord-mitm/script"]

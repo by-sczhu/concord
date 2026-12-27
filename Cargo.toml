@@ -233,6 +233,29 @@ debug = false
 [profile.dev.package.boring-sys]
 opt-level = 0
 
+[profile.lowmem]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
+
+[profile.lowmem.package.concord-proxy]
+opt-level = "s"
+
+[profile.lowmem.package.concord-transport]
+opt-level = "s"
+
+[profile.lowmem.package.concord-mesh]
+opt-level = "s"
+
+[profile.lowmem.package.concord-inbound]
+opt-level = "s"
+
+[profile.lowmem.package.concord-netstack]
+opt-level = "s"
+
+[profile.lowmem.package.rquickjs-sys]
+opt-level = "z"
+
 [profile.release]
 opt-level = "z"
 lto = "fat"
