@@ -47,7 +47,10 @@ pub struct BuildCtx {
     /// On the HTTP/2 connections a node dials.
     pub h2_windows: Option<H2WindowLimit>,
     /// Of the userspace stacks that outbounds such as WireGuard dial through.
+    #[cfg(not(feature = "asuswrt-client"))]
     pub tcp_buffers: Option<crate::stack::TcpBufferCeilings>,
+    #[cfg(feature = "asuswrt-client")]
+    pub tcp_buffers: Option<()>,
 }
 
 impl BuildCtx {

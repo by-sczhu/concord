@@ -14,7 +14,10 @@ path = "src/main.rs"
 doc = false
 
 [features]
+default = ["server"]
+server = ["concord-engine/server"]
 mc2-lowmem = ["concord-engine/mc2-lowmem", "concord-controller/mc2-lowmem"]
+asuswrt-client = ["mc2-lowmem", "concord-engine/asuswrt-client"]
 debug = ["concord-api/debug"]
 jemalloc = ["concord-platform/jemalloc", "dep:tikv-jemallocator"]
 
@@ -36,7 +39,7 @@ log = { workspace = true, features = ["release_max_level_debug"] }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
-concord-engine = { workspace = true, features = ["script", "test-support"] }
+concord-engine = { workspace = true, features = ["script", "server", "test-support"] }
 concord-test-support = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }

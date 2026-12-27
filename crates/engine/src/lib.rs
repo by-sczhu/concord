@@ -10,12 +10,20 @@ mod error;
 mod fake_ip_store;
 mod faults;
 mod host;
+#[cfg(not(feature = "asuswrt-client"))]
 mod inbounds;
+#[cfg(feature = "asuswrt-client")]
+mod inbounds_client;
+#[cfg(feature = "asuswrt-client")]
+use inbounds_client as inbounds;
 mod lan;
+#[cfg(feature = "asuswrt-client")]
+mod mesh_client;
 #[cfg_attr(
     not(test),
     allow(dead_code, reason = "the engine hands it to the network it starts")
 )]
+#[cfg(not(feature = "asuswrt-client"))]
 mod mesh_state;
 pub mod mitm_types;
 mod ntp;
@@ -27,7 +35,12 @@ mod proxy_tasks;
 mod resources;
 mod route;
 mod trust;
+#[cfg(not(feature = "asuswrt-client"))]
 mod tun;
+#[cfg(feature = "asuswrt-client")]
+mod tun_client;
+#[cfg(feature = "asuswrt-client")]
+use tun_client as tun;
 mod usage;
 mod views;
 

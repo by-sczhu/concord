@@ -13,9 +13,16 @@ doctest = false
 
 [features]
 mc2-lowmem = ["concord-rules/mc2-lowmem"]
-default = ["script"]
+asuswrt-client = [
+    "concord-config/asuswrt-client",
+    "concord-proxy/asuswrt-client",
+    "concord-tun/stub",
+]
+default = ["script", "server"]
 # JavaScript in MITM modules and DNS scripts. A host that leaves it out links no script engine.
 script = ["concord-mitm/script"]
+# Server-side protocol listeners (`listeners`, `tunnels`, `ss-config`, `vmess-config`, `tuic-server`).
+server = ["concord-proxy/server", "concord-proxy/full", "concord-tun/full", "dep:concord-mesh"]
 test-support = []
 
 [dependencies]
@@ -25,11 +32,11 @@ concord-dns = { workspace = true }
 concord-download = { workspace = true }
 concord-group = { workspace = true }
 concord-inbound = { workspace = true }
-concord-mesh = { workspace = true }
+concord-mesh = { workspace = true, optional = true }
 concord-mitm = { path = "../mitm", default-features = false }
 concord-net = { workspace = true }
 concord-platform = { workspace = true }
-concord-proxy = { workspace = true, features = ["server"] }
+concord-proxy = { workspace = true }
 concord-rules = { workspace = true }
 concord-tls = { workspace = true }
 concord-tun = { workspace = true }
@@ -60,7 +67,7 @@ sha2 = { workspace = true }
 
 [dev-dependencies]
 aws-lc-rs = { workspace = true }
-concord-engine = { workspace = true, features = ["test-support"] }
+concord-engine = { workspace = true, features = ["server", "test-support"] }
 concord-common = { workspace = true, features = ["io", "testing"] }
 concord-mesh = { workspace = true, features = ["test-support"] }
 concord-mitm = { workspace = true, default-features = false, features = ["testing"] }

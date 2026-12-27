@@ -12,7 +12,10 @@ repository.workspace = true
 doctest = false
 
 [features]
-testing = ["concord-netstack/testing"]
+default = ["full"]
+full = ["dep:tun-rs", "dep:concord-netstack", "dep:rtnetlink", "dep:mio", "dep:socket2"]
+stub = []
+testing = ["full", "concord-netstack/testing"]
 
 [dependencies]
 concord-common = { workspace = true, features = ["io"] }
@@ -20,8 +23,8 @@ tokio = { workspace = true, features = ["net", "time", "io-util", "macros", "rt"
 tokio-util = { workspace = true }
 async-trait = { workspace = true }
 futures-util = { workspace = true }
-tun-rs = { workspace = true }
-concord-netstack = { workspace = true }
+tun-rs = { workspace = true, optional = true }
+concord-netstack = { workspace = true, optional = true }
 concord-platform = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
@@ -50,11 +53,11 @@ windows-sys = { workspace = true, features = [
 ] }
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
-mio = { workspace = true }
+mio = { workspace = true, optional = true }
 
 [target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
-rtnetlink = { workspace = true }
-socket2 = { workspace = true }
+rtnetlink = { workspace = true, optional = true }
+socket2 = { workspace = true, optional = true }
 
 [dev-dependencies]
 md-5 = { workspace = true }

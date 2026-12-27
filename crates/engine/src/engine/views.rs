@@ -257,3 +257,6 @@ fn users_of(general: &concord_config::general::General) -> Vec<String> {
         .map(|credential| credential.user.clone())
         .collect()
 }
+
+#[cfg(feature = "asuswrt-client")]
+use crate::mesh_client as concord_mesh;

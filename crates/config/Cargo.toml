@@ -11,6 +11,10 @@ repository.workspace = true
 [lib]
 doctest = false
 
+[features]
+# Router build: reject server-side listeners and user-space IP stack outbounds at config load.
+asuswrt-client = []
+
 [dependencies]
 concord-common = { workspace = true }
 concord-proto = { workspace = true }

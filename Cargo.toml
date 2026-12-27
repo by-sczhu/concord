@@ -59,7 +59,7 @@ concord-net = { path = "crates/net" }
 concord-tls = { path = "crates/tls" }
 concord-transport = { path = "crates/transport" }
 concord-quic = { path = "crates/quic" }
-concord-proxy = { path = "crates/proxy" }
+concord-proxy = { path = "crates/proxy", default-features = false }
 concord-dns = { path = "crates/dns" }
 concord-download = { path = "crates/download" }
 concord-group = { path = "crates/group" }
@@ -68,7 +68,7 @@ concord-mitm = { path = "crates/mitm" }
 concord-inbound = { path = "crates/inbound" }
 concord-mesh = { path = "crates/mesh" }
 concord-netstack = { path = "crates/netstack" }
-concord-tun = { path = "crates/tun" }
+concord-tun = { path = "crates/tun", default-features = false }
 concord-engine = { path = "crates/engine", default-features = false }
 concord-proto = { path = "crates/proto" }
 concord-api = { path = "crates/api" }

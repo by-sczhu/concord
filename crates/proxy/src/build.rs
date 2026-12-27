@@ -49,16 +49,33 @@ fn build_kind(def: &ProxyDef, ctx: &BuildCtx) -> Result<Arc<dyn Outbound>, Build
         ProxyKind::Hysteria2(opts) => crate::hysteria2::build(def, opts, ctx),
         ProxyKind::Tuic(opts) => crate::tuic::build(def, opts, ctx),
         ProxyKind::AnyTls(opts) => crate::anytls::build(def, opts, ctx),
+        #[cfg(not(feature = "asuswrt-client"))]
         ProxyKind::WireGuard(opts) => crate::wireguard::build(def, opts, ctx),
+        #[cfg(not(feature = "asuswrt-client"))]
         ProxyKind::Masque(opts) => crate::masque::build(def, opts, ctx),
+        #[cfg(feature = "asuswrt-client")]
+        ProxyKind::WireGuard(_) | ProxyKind::Masque(_) => Err(BuildError::unsupported(format!(
+            "{} requires a user-space IP stack, which is disabled in this build",
+            def.kind.type_name()
+        ))),
         ProxyKind::Naive(opts) => crate::naive::build(def, opts, ctx),
         ProxyKind::TrustTunnel(opts) => crate::trusttunnel::build(def, opts, ctx),
+        #[cfg(not(feature = "asuswrt-client"))]
         ProxyKind::OpenVpn(opts) => crate::openvpn::build(def, opts, ctx),
+        #[cfg(feature = "asuswrt-client")]
+        ProxyKind::OpenVpn(_) => Err(BuildError::unsupported(
+            "openvpn requires a user-space IP stack, which is disabled in this build",
+        )),
         ProxyKind::Ssr(opts) => crate::ssr::build(def, opts, ctx),
         ProxyKind::Snell(opts) => crate::snell::build(def, opts, ctx),
         ProxyKind::Ssh(opts) => crate::ssh::build(def, opts, ctx),
         ProxyKind::ShadowQuic(opts) => crate::shadowquic::build(def, opts, ctx),
         ProxyKind::Mieru(opts) => crate::mieru::build(def, opts, ctx),
+        #[cfg(not(feature = "asuswrt-client"))]
         ProxyKind::EasyTier(opts) => crate::easytier::build(def, opts, ctx),
+        #[cfg(feature = "asuswrt-client")]
+        ProxyKind::EasyTier(_) => Err(BuildError::unsupported(
+            "easytier requires a user-space IP stack, which is disabled in this build",
+        )),
     }
 }

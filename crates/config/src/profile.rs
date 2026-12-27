@@ -501,6 +501,12 @@ pub fn load_raw(mut raw: RawConfig, options: &LoadOptions) -> Result<Profile> {
     let (general, general_notes) = shapes.general;
     let (dns, dns_notes) = shapes.dns.build(general.ipv6)?;
     let tun = crate::tun::load(&raw, shapes.tun, platform, &mut report)?;
+    #[cfg(feature = "asuswrt-client")]
+    if tun.enable {
+        return Err(ConfigError::new(
+            "tun.enable requires a TUN stack, which is disabled in this build",
+        ));
+    }
     let sniffer = shapes.sniffer.build()?;
     let (ntp, ntp_notes) = shapes.ntp.build()?;
     let notes = [general_notes, dns_notes, ntp_notes].concat();
@@ -530,6 +536,21 @@ pub fn load_raw(mut raw: RawConfig, options: &LoadOptions) -> Result<Profile> {
         }
         match parsed {
             ProxyParse::Ok(def) => {
+                #[cfg(feature = "asuswrt-client")]
+                if matches!(
+                    def.kind,
+                    crate::proxy::ProxyKind::WireGuard(_)
+                        | crate::proxy::ProxyKind::Masque(_)
+                        | crate::proxy::ProxyKind::OpenVpn(_)
+                        | crate::proxy::ProxyKind::EasyTier(_)
+                ) {
+                    return Err(ConfigError::new(format!(
+                        "proxy {} ({}) requires a user-space IP stack, which is disabled in this build",
+                        def.name,
+                        def.kind.type_name()
+                    ))
+                    .with_line(line));
+                }
                 report_proxy_notes(&mut report, &def, &format!("proxies[{index}]"));
                 names.known.insert(name);
                 proxies.push(*def);
@@ -612,6 +633,15 @@ pub fn load_raw(mut raw: RawConfig, options: &LoadOptions) -> Result<Profile> {
         checked_rules(rules, &raw.lines.rules, &mut modules, &ctx, &mut report)?;
     check_fake_ip_filter(&dns, &provider_names)?;
     let inbounds = crate::listener::from_general(raw.general(), platform, &mut report)?;
+    #[cfg(feature = "asuswrt-client")]
+    if !inbounds.listeners.is_empty()
+        || !inbounds.tunnels.is_empty()
+        || !inbounds.skipped.is_empty()
+    {
+        return Err(ConfigError::new(
+            "server-side listeners (listeners, tunnels, ss-config, vmess-config, tuic-server) are disabled in this build",
+        ));
+    }
     crate::listener::check_refs(&inbounds, &names.known, &names.quarantined, &sub_rules)?;
 
     let profile = privileged_port::close_in(Profile {

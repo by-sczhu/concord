@@ -68,3 +68,6 @@ impl Status {
         self.changed.send_replace(());
     }
 }
+
+#[cfg(feature = "asuswrt-client")]
+use crate::mesh_client as concord_mesh;

@@ -30,7 +30,7 @@ tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
 async-trait = { workspace = true }
-concord-engine = { workspace = true, features = ["script", "test-support"] }
+concord-engine = { workspace = true, features = ["script", "server", "test-support"] }
 serde = { workspace = true }
 sha2 = { workspace = true }
 concord-test-support = { workspace = true }

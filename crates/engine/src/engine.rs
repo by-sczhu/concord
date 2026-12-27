@@ -68,14 +68,20 @@ mod status;
 mod test_support;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(not(feature = "asuswrt-client"))]
 mod tun;
-#[cfg(all(test, unix))]
+#[cfg(feature = "asuswrt-client")]
+mod tun_client;
+#[cfg(all(test, unix, not(feature = "asuswrt-client")))]
 mod tun_tests;
 use config::Config;
 use listeners::{DnsListen, ListenerSet};
 pub(crate) use resources::Resources;
 use status::Status;
+#[cfg(not(feature = "asuswrt-client"))]
 use tun::TunDevice;
+#[cfg(feature = "asuswrt-client")]
+use tun_client::TunDevice;
 mod update;
 mod views;
 
@@ -581,3 +587,6 @@ impl Engine {
         self.route.watch(watched)
     }
 }
+
+#[cfg(feature = "asuswrt-client")]
+use crate::mesh_client as concord_mesh;

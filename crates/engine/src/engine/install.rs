@@ -278,3 +278,6 @@ impl Engine {
         self.env.tunnel.install(runtime.clone());
     }
 }
+
+#[cfg(feature = "asuswrt-client")]
+use crate::mesh_client as concord_mesh;

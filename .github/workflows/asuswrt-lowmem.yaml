@@ -1,0 +1,167 @@
+name: AsusWrt Lowmem Client
+on:
+  push:
+    branches: [feat/asuswrt-lowmem-client]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  RUSTUP_TOOLCHAIN: 1.100.0
+  CARGO_NET_RETRY: 5
+  FEATURES: mc2-lowmem,asuswrt-client
+  PROFILE: lowmem
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt
+      - run: cargo fmt --check -p concord-config -p concord-engine -p concord-proxy -p concord-tun -p concord-desktop
+      - name: Dependency tree has no TUN or IP stack crates
+        run: |
+          for target in aarch64-unknown-linux-musl armv7-unknown-linux-musleabihf; do
+            rustup target add "$target"
+            cargo tree --locked --no-default-features --features "$FEATURES" \
+              -p concord-desktop --target "$target" -e normal,build > "tree-$target.txt"
+            if grep -Ei 'tun-rs|gotatun|smoltcp|easytier|concord-netstack|concord-mesh|rtnetlink|route_manager|sing-tun|gvisor|mipstack' "tree-$target.txt"; then
+              echo "TUN stack found for $target" >&2
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dependency-trees
+          path: tree-*.txt
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04
+            toolchain_sha: 7bf54ef24ecbca3f418e6b74ddc055e3a23b2cbf31ffc0b9a25775189df344ad
+            prefix: aarch64-unknown-linux-musl
+            artifact: arm64-static
+          - target: armv7-unknown-linux-musleabihf
+            runner: ubuntu-24.04
+            toolchain_sha: 6148dad77a465411e422393d3f31424c2b65b9abe42c67e7a106d0a92ab86023
+            prefix: armv7-unknown-linux-musleabihf
+            artifact: armv7-static
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ca-bundle
+      - name: Cross toolchain
+        env:
+          TARGET: ${{ matrix.target }}
+          PREFIX: ${{ matrix.prefix }}
+          SHA: ${{ matrix.toolchain_sha }}
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o tools.tar.xz "https://github.com/cross-tools/musl-cross/releases/download/20261001/$TARGET.tar.xz"
+          echo "$SHA  tools.tar.xz" | sha256sum -c -
+          tar -xf tools.tar.xz
+          echo "$PWD/$PREFIX/bin" >> "$GITHUB_PATH"
+          echo "BINDGEN_EXTRA_CLANG_ARGS_${TARGET//-/_}=--sysroot=$PWD/$TARGET/$TARGET/sysroot" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: asuswrt-lowmem-${{ matrix.target }}-1-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: asuswrt-lowmem-${{ matrix.target }}-1-${{ hashFiles('Cargo.lock') }}-
+      - name: Compile and inspect
+        env:
+          TARGET: ${{ matrix.target }}
+          PREFIX: ${{ matrix.prefix }}
+        run: |
+          set -eo pipefail
+          export CC_${TARGET//-/_}="${PREFIX}-gcc"
+          export CXX_${TARGET//-/_}="${PREFIX}-g++"
+          export AR_${TARGET//-/_}="${PREFIX}-ar"
+          export CARGO_TARGET_${TARGET//-/_}_LINKER="${PREFIX}-gcc"
+          export CARGO_TARGET_${TARGET//-/_}_RUSTFLAGS="-Ctarget-feature=+crt-static -Clink-arg=-static -Clink-arg=-static-libstdc++ -Clink-arg=-static-libgcc"
+          export MC2_REV="${GITHUB_SHA:0:12}"
+          cargo build --locked --no-default-features --features "$FEATURES" \
+            --profile "$PROFILE" --target "$TARGET" -p concord-desktop
+          mkdir out
+          cp "target/$TARGET/$PROFILE/concord" out/clash
+          cd out
+          readelf -hlWd clash | tee ELF.txt
+          if grep -Eq 'INTERP|NEEDED' ELF.txt; then exit 1; fi
+          if [[ "$TARGET" == aarch64-* ]]; then grep -q AArch64 ELF.txt; else grep -q 'Class:.*ELF32' ELF.txt && grep -q ARM ELF.txt; fi
+          sha256sum clash > SHA256SUMS
+          echo "$GITHUB_SHA" > commit.txt
+          echo "$TARGET" > target.txt
+          wc -c clash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.artifact }}
+          path: out/
+          if-no-files-found: error
+
+  verify:
+    needs: [static, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            artifact: arm64-static
+            results: arm64-results
+            qemu: ''
+          - arch: armv7
+            artifact: armv7-static
+            results: armv7-results
+            qemu: qemu-arm-static
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Emulator for armv7
+        if: matrix.qemu != ''
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ matrix.artifact }}
+          path: out
+      - name: Verify binary, protocols, no TUN and memory
+        env:
+          ARCH: ${{ matrix.arch }}
+          QEMU: ${{ matrix.qemu }}
+        run: |
+          set -eo pipefail
+          cd out
+          sha256sum -c SHA256SUMS
+          chmod +x clash
+          if [[ -n "$QEMU" ]]; then "$QEMU" ./clash --version; fi
+          if strings clash | grep -Ei 'tun-rs|gotatun|smoltcp|easytier|concord_netstack|concord-mesh|TunRunner|/dev/net/tun|rtnetlink|sing-tun|gvisor|mipstack'; then
+            echo "TUN implementation strings found" >&2
+            exit 1
+          fi
+          python3 -I -u ../tool/asuswrt_verify.py ./clash "$ARCH" "$QEMU" | tee verify.txt
+          if [[ "$ARCH" == aarch64 ]]; then
+            python3 -I -u ../tool/mc2_smoke.py ./clash | tee smoke.txt
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ${{ matrix.results }}
+          path: |
+            out/verify.txt
+            out/smoke.txt
+            out/ELF.txt
+            out/SHA256SUMS
+          if-no-files-found: warn

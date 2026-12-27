@@ -130,3 +130,6 @@ pub(super) fn dial_env(
         mesh: mesh.clone(),
     })
 }
+
+#[cfg(feature = "asuswrt-client")]
+use crate::mesh_client as concord_mesh;

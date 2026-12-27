@@ -9,10 +9,14 @@ description = "Outbound proxy protocols for Concord"
 repository.workspace = true
 
 [features]
+default = ["full"]
+full = ["dep:concord-netstack", "dep:gotatun", "dep:easytier-core", "dep:easytier-proto"]
+# Client-only router build: no user-space IP stack outbounds and no server-side protocol listeners.
+asuswrt-client = []
 server = ["dep:flate2", "dep:ml-kem", "dep:percent-encoding", "dep:regex", "dep:serde"]
-testing = ["concord-common/testing", "concord-transport/testing"]
+testing = ["full", "concord-common/testing", "concord-transport/testing"]
 # The entry points the targets in `fuzz/` drive.
-fuzzing = ["server", "concord-common/fuzzing"]
+fuzzing = ["server", "full", "concord-common/fuzzing"]
 
 [lib]
 doctest = false
@@ -25,7 +29,7 @@ concord-platform = { workspace = true }
 concord-tls = { workspace = true }
 concord-transport = { workspace = true }
 concord-quic = { workspace = true }
-concord-netstack = { workspace = true }
+concord-netstack = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["fs", "net", "time", "io-util", "macros", "rt", "sync"] }
 tokio-util = { workspace = true }
 async-trait = { workspace = true }
@@ -70,14 +74,14 @@ uuid = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 indexmap = { workspace = true }
-gotatun = { workspace = true }
+gotatun = { workspace = true, optional = true }
 lzokay-native = { workspace = true }
 ipnetwork = { workspace = true }
 argon2 = { workspace = true }
 russh = { workspace = true }
 hickory-proto = { workspace = true }
-easytier-core = { workspace = true }
-easytier-proto = { workspace = true }
+easytier-core = { workspace = true, optional = true }
+easytier-proto = { workspace = true, optional = true }
 anyhow = { workspace = true }
 url = { workspace = true }
 serde = { workspace = true, optional = true }

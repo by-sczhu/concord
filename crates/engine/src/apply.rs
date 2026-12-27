@@ -697,7 +697,10 @@ async fn build_outbounds(
     ctx.loopback = env.loopback.clone();
     ctx.quic_windows = env.host.resources.quic_windows;
     ctx.h2_windows = env.host.resources.h2_windows;
-    ctx.tcp_buffers = env.host.resources.tcp_buffers;
+    #[cfg(not(feature = "asuswrt-client"))]
+    {
+        ctx.tcp_buffers = env.host.resources.tcp_buffers;
+    }
     let extra_builtins: Vec<_> = mesh_outbound.into_iter().collect();
     let deps = GroupDeps {
         selections,
@@ -781,3 +784,6 @@ mod tests {
         assert!(listen_spec(&general).lan_allowed_ips.is_empty());
     }
 }
+
+#[cfg(feature = "asuswrt-client")]
+use crate::mesh_client as concord_mesh;

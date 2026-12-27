@@ -10,6 +10,7 @@ mod ctx;
 mod dgram;
 mod direct;
 mod dns;
+#[cfg(not(feature = "asuswrt-client"))]
 mod easytier;
 mod gost_relay;
 mod http;
@@ -17,10 +18,12 @@ mod hysteria;
 mod hysteria2;
 mod lazy;
 mod link;
+#[cfg(not(feature = "asuswrt-client"))]
 mod masque;
 mod mieru;
 mod naive;
 mod node;
+#[cfg(not(feature = "asuswrt-client"))]
 mod openvpn;
 mod quic;
 mod reject;
@@ -35,6 +38,7 @@ mod socks5;
 mod ss;
 mod ssh;
 mod ssr;
+#[cfg(not(feature = "asuswrt-client"))]
 pub mod stack;
 mod tlsmap;
 mod trojan;
@@ -45,6 +49,7 @@ mod util;
 mod v2ray;
 mod vless;
 mod vmess;
+#[cfg(not(feature = "asuswrt-client"))]
 mod wireguard;
 
 #[cfg(test)]

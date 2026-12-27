@@ -1375,7 +1375,6 @@ dependencies = [
  "concord-platform",
  "concord-proxy",
  "concord-tsnet",
- "gotatun",
  "hickory-proto 0.26.3",
  "serde",
  "serde_json",
