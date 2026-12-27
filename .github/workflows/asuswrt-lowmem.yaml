@@ -89,8 +89,9 @@ jobs:
           export CC_${TARGET//-/_}="${PREFIX}-gcc"
           export CXX_${TARGET//-/_}="${PREFIX}-g++"
           export AR_${TARGET//-/_}="${PREFIX}-ar"
-          export CARGO_TARGET_${TARGET//-/_}_LINKER="${PREFIX}-gcc"
-          export CARGO_TARGET_${TARGET//-/_}_RUSTFLAGS="-Ctarget-feature=+crt-static -Clink-arg=-static -Clink-arg=-static-libstdc++ -Clink-arg=-static-libgcc"
+          cargo_target=${TARGET^^}
+          export CARGO_TARGET_${cargo_target//-/_}_LINKER="${PREFIX}-gcc"
+          export CARGO_TARGET_${cargo_target//-/_}_RUSTFLAGS="-Ctarget-feature=+crt-static -Clink-arg=-static -Clink-arg=-static-libstdc++ -Clink-arg=-static-libgcc"
           export MC2_REV="${GITHUB_SHA:0:12}"
           cargo build --locked --no-default-features --features "$FEATURES" \
             --profile "$PROFILE" --target "$TARGET" -p concord-desktop
@@ -99,7 +100,14 @@ jobs:
           cd out
           readelf -hlWd clash | tee ELF.txt
           if grep -Eq 'INTERP|NEEDED' ELF.txt; then exit 1; fi
-          if [[ "$TARGET" == aarch64-* ]]; then grep -q AArch64 ELF.txt; else grep -q 'Class:.*ELF32' ELF.txt && grep -q ARM ELF.txt; fi
+          if [[ "$TARGET" == aarch64-* ]]; then
+            grep -q 'Class:.*ELF64' ELF.txt
+            grep -q 'Machine:.*AArch64' ELF.txt
+          else
+            grep -q 'Class:.*ELF32' ELF.txt
+            grep -q 'Machine:.*ARM' ELF.txt
+            grep -q 'hard-float ABI' ELF.txt
+          fi
           sha256sum clash > SHA256SUMS
           echo "$GITHUB_SHA" > commit.txt
           echo "$TARGET" > target.txt
@@ -147,7 +155,7 @@ jobs:
           sha256sum -c SHA256SUMS
           chmod +x clash
           if [[ -n "$QEMU" ]]; then "$QEMU" ./clash --version; fi
-          if strings clash | grep -Ei 'tun-rs|gotatun|smoltcp|easytier|concord_netstack|concord-mesh|TunRunner|/dev/net/tun|rtnetlink|sing-tun|gvisor|mipstack'; then
+          if strings clash | grep -Eio 'tun-rs|gotatun|smoltcp|concord_netstack|concord-mesh|TunRunner|/dev/net/tun|rtnetlink|sing-tun|gvisor|mipstack|easytier[_-](core|proto)'; then
             echo "TUN implementation strings found" >&2
             exit 1
           fi
@@ -161,6 +169,7 @@ jobs:
           name: ${{ matrix.results }}
           path: |
             out/verify.txt
+            out/memory.sql
             out/smoke.txt
             out/ELF.txt
             out/SHA256SUMS

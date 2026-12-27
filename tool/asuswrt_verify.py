@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,8 @@ qemu = sys.argv[3] if len(sys.argv) > 3 else None
 runner = ([qemu, str(exe)] if qemu else [str(exe)])
 timeout = 20 if qemu else 8
 
-print(f'VERIFY arch={arch} exe={exe} sha256={hashlib.sha256(exe.read_bytes()).hexdigest()} '
+digest = hashlib.sha256(exe.read_bytes()).hexdigest()
+print(f'VERIFY arch={arch} exe={exe} sha256={digest} '
       f'size={exe.stat().st_size} runner={runner}')
 
 
@@ -44,11 +46,23 @@ def api(path, method='GET', body=None, expected=200, auth=True):
     return status, text
 
 
-def memory(pid):
-    status = Path(f'/proc/{pid}/status').read_text().splitlines()
-    fields = [x for x in status if x.startswith(('VmRSS:', 'VmHWM:', 'Threads:'))]
-    print('memory', ' '.join(fields))
-    return fields
+measurements = sqlite3.connect(':memory:')
+measurements.execute('''CREATE TABLE IF NOT EXISTS memory (
+    arch TEXT, runner TEXT, sha256 TEXT, phase TEXT, rss_kib INTEGER,
+    hwm_kib INTEGER, threads INTEGER, PRIMARY KEY (arch, sha256, phase))''')
+report = Path('memory.sql').resolve()
+
+
+def memory(proc, phase):
+    status = Path(f'/proc/{proc.pid}/status').read_text().splitlines()
+    fields = {line.split(':')[0]: int(line.split()[1]) for line in status
+              if line.startswith(('VmRSS:', 'VmHWM:', 'Threads:'))}
+    print('memory', phase, fields)
+    measurements.execute('INSERT INTO memory VALUES (?, ?, ?, ?, ?, ?, ?)',
+                         (arch, qemu or 'native', digest, phase, fields['VmRSS'],
+                          fields['VmHWM'], fields['Threads']))
+    measurements.commit()
+    report.write_text('\n'.join(measurements.iterdump()) + '\n')
 
 
 class Capture:
@@ -113,6 +127,7 @@ try:
         '  - {name: Select, type: select, proxies: [DIRECT, ' + ', '.join(names) + ']}',
         'rules:',
         '  - MATCH,Select',
+        '',
     ])
 
     with tempfile.TemporaryDirectory() as temp:
@@ -126,23 +141,25 @@ try:
         for label, extra in [
             ('listeners', 'listeners:\n  - {name: srv, type: vmess, port: 1443, '
                           'users: [{uuid: 6a4f3bc1-2c44-4a43-a5a3-3f1a2b0e6a11}]}\n'),
-            ('tunnels', "tunnels: ['tcp,:1444,127.0.0.1:53,DIRECT']\n"),
-            ('ss-config', "ss-config: 'ss://YWVzLTI1Ni1nY206c2VjcmV0@127.0.0.1:8388'\n"),
+            ('tunnels', "tunnels: ['tcp,127.0.0.1:1444,127.0.0.1:53']\n"),
+            ('ss-config', "ss-config: 'ss://aes-128-gcm:password@127.0.0.1:8388'\n"),
+            ('vmess-config', "vmess-config: 'vmess://1:6a4f3bc1-2c44-4a43-a5a3-3f1a2b0e6a11@127.0.0.1:8389'\n"),
             ('tuic-server', 'tuic-server: {enable: true, listen: 127.0.0.1:1445, '
-                            'certificate: x, private-key: y, password: p, '
-                            'uuid: 6a4f3bc1-2c44-4a43-a5a3-3f1a2b0e6a11}\n'),
+                            'users: {6a4f3bc1-2c44-4a43-a5a3-3f1a2b0e6a11: pw}}\n'),
             ('tun', 'tun: {enable: true}\n'),
         ]:
             bad = home / f'reject-{label}.yaml'
             bad.write_text(config + extra)
-            _, err = cli('-t', '-d', str(home), '-f', str(bad), ok=False)
+            out, err = cli('-t', '-d', str(home), '-f', str(bad), ok=False)
+            err = out + err
             assert 'disabled in this build' in err, (label, err)
             print('REJECT', label, err.strip()[:160])
         wg = home / 'reject-wireguard.yaml'
         wg.write_text(config.replace('proxies:\n', 'proxies:\n'
                                      '  - {name: wg, type: wireguard, server: 127.0.0.1, port: 1446, '
                                      'private-key: x, public-key: y, ip: 10.0.0.2/32}\n', 1))
-        _, err = cli('-t', '-d', str(home), '-f', str(wg), ok=False)
+        out, err = cli('-t', '-d', str(home), '-f', str(wg), ok=False)
+        err = out + err
         assert 'disabled in this build' in err, err
         print('REJECT wireguard', err.strip()[:160])
 
@@ -160,7 +177,7 @@ try:
                     time.sleep(.1)
                 else:
                     raise AssertionError('controller timeout')
-                memory(p)
+                memory(p, 'ready')
                 api('/version', expected=401, auth=False)
 
                 views = json.loads(api('/proxies')[1])['proxies']
@@ -172,21 +189,17 @@ try:
                     api('/proxies/Select', 'PUT', {'name': f'p-{name}'}, 204)
                     with socket.create_connection(('127.0.0.1', 18380), timeout=timeout) as client:
                         client.sendall(b'CONNECT 127.0.0.1:9 HTTP/1.1\r\nHost: 127.0.0.1:9\r\n\r\n')
-                        client.settimeout(timeout)
-                        try:
-                            client.recv(1024)
-                        except OSError:
-                            pass
-                    data = captures[name].read()
+                        client.sendall(b'local verification')
+                        data = captures[name].read()
                     assert data, name
                     print('PROTOCOL', name, wire, 'udp' if udp else 'tcp', len(data), data[:20].hex())
                     captures[name].close()
-                    captures[name] = Capture(udp)
 
                 status, text = api('/configs', 'PATCH', {'tun': {'enable': True}}, expected=None)
-                assert status >= 400, (status, text)
+                assert 400 <= status < 500 and 'disabled in this build' in text, (status, text)
+                assert not json.loads(api('/configs')[1])['tun']['enable']
                 print('REJECT PATCH /configs tun:enable ->', status, text.strip()[:160])
-                memory(p)
+                memory(p, 'after_probes')
             finally:
                 p.terminate()
                 try:
