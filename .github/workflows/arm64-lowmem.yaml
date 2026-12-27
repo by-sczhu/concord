@@ -1,0 +1,85 @@
+name: ARM64 Lowmem
+on:
+  push:
+    branches: [feat/asuswrt-arm64-lowmem]
+permissions:
+  contents: read
+env:
+  TARGET: aarch64-unknown-linux-musl
+  RUSTUP_TOOLCHAIN: 1.100.0
+  CARGO_NET_RETRY: 5
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ca-bundle
+      - name: Cross toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TARGET"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o tools.tar.xz "https://github.com/cross-tools/musl-cross/releases/download/20261001/$TARGET.tar.xz"
+          echo '7bf54ef24ecbca3f418e6b74ddc055e3a23b2cbf31ffc0b9a25775189df344ad  tools.tar.xz' | sha256sum -c -
+          tar -xf tools.tar.xz
+          echo "$PWD/$TARGET/bin" >> "$GITHUB_PATH"
+          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_musl=--sysroot=$PWD/$TARGET/$TARGET/sysroot" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: mc2-musl-1-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: mc2-musl-1-${{ hashFiles('Cargo.lock') }}-
+      - name: Compile and inspect
+        env:
+          CC_aarch64_unknown_linux_musl: aarch64-unknown-linux-musl-gcc
+          CXX_aarch64_unknown_linux_musl: aarch64-unknown-linux-musl-g++
+          AR_aarch64_unknown_linux_musl: aarch64-unknown-linux-musl-ar
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: aarch64-unknown-linux-musl-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS: -Ctarget-feature=+crt-static -Clink-arg=-static -Clink-arg=-static-libstdc++ -Clink-arg=-static-libgcc
+        run: |
+          cargo build --locked --release --target "$TARGET" -p concord-desktop
+          mkdir out
+          cp "target/$TARGET/release/concord" out/clash
+          cd out
+          readelf -hlWd clash | tee ELF.txt
+          grep -q AArch64 ELF.txt
+          if grep -Eq 'INTERP|NEEDED' ELF.txt; then exit 1; fi
+          wc -c clash
+          sha256sum clash > SHA256SUMS
+          echo "$GITHUB_SHA" > commit.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: arm64-static
+          path: out/
+          if-no-files-found: error
+  verify:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: arm64-static
+          path: out
+      - run: |
+          cd out
+          sha256sum -c SHA256SUMS
+          chmod +x clash
+          uname -m
+          ./clash --version
+          printf 'mixed-port: 18380\nexternal-controller: 127.0.0.1:19090\nrules: ["MATCH,DIRECT"]\n' > sample.yaml
+          ./clash run -d "$PWD" -f sample.yaml &
+          pid=$!
+          curl -fsS --retry-connrefused --retry 5 http://127.0.0.1:19090/version
+          sleep 2
+          grep -E 'VmRSS|VmHWM|Threads' /proc/$pid/status
+          kill -TERM "$pid"
+          wait "$pid"
