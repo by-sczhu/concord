@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use concord_config::IpCidr;
+use concord_config::net::IpCidr;
 use concord_tun::Prefix;
 
 use crate::error::Failure;
@@ -61,7 +61,10 @@ pub(crate) mod redirect {
         }
     }
 
-    pub fn admit(_tun: &TunConfig, _routing_mark: u32) -> Result<(), UnknownProvider> {
+    pub fn admit(tun: &TunConfig, _routing_mark: u32) -> Result<(), concord_tun::Refusal> {
+        if tun.enable {
+            return Err(concord_tun::Refusal);
+        }
         Ok(())
     }
 }

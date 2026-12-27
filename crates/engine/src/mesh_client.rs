@@ -13,8 +13,8 @@ use tokio::sync::watch;
 
 pub const SUFFIXES_FILE: &str = "suffixes";
 
-pub fn tailscale_runtime_bytes() -> usize {
-    0
+pub fn tailscale_runtime_bytes() -> Option<u64> {
+    None
 }
 
 #[derive(Clone)]
@@ -58,7 +58,7 @@ pub enum CommitTarget {
 #[derive(Clone)]
 pub struct Inbound {
     pub ports: concord_common::mesh::InboundPorts,
-    pub handler: Arc<dyn concord_common::PeerHandler>,
+    pub handler: Arc<dyn concord_common::FlowHandler>,
 }
 
 pub struct Candidate {
@@ -138,10 +138,10 @@ impl MeshControl for Mesh {
         MeshStatus {
             state: concord_common::mesh::MeshState::Stopped,
             login: concord_common::mesh::MeshLogin::Idle,
-            error: Some("mesh.tailscale is disabled in this build".into()),
+            error: "mesh.tailscale is disabled in this build".into(),
             network: "tailscale".into(),
             own: None,
-            exit_node: None,
+            exit_node: String::new(),
             peers: Vec::new(),
         }
     }

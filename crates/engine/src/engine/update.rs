@@ -106,6 +106,12 @@ impl Engine {
         if state.applied.is_none() {
             return Err(Failure::core("config is not applied"));
         }
+        #[cfg(feature = "asuswrt-client")]
+        if request.general.tun.as_ref().is_some_and(|tun| tun.enable) {
+            return Err(Failure::InvalidArguments(
+                "TUN is disabled in this build".into(),
+            ));
+        }
         let engine = Arc::clone(self);
         self.hand_over(async move {
             let committed = engine

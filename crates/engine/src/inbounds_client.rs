@@ -39,7 +39,7 @@ pub(crate) fn build(defs: &InboundDefs, _env: &mut InboundEnv<'_>) -> Inbounds {
             "server-side listeners are disabled in this build".into(),
         ));
     }
-    for tunnel in &defs.tunnels {
+    for _ in &defs.tunnels {
         built.unbuilt.push(ServiceFault::listener(
             &ListenerId::Named(Arc::from("")),
             String::new(),

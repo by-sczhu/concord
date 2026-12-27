@@ -68,20 +68,15 @@ mod status;
 mod test_support;
 #[cfg(test)]
 pub(crate) mod tests;
-#[cfg(not(feature = "asuswrt-client"))]
+#[cfg_attr(feature = "asuswrt-client", path = "tun_client.rs")]
 mod tun;
-#[cfg(feature = "asuswrt-client")]
-mod tun_client;
 #[cfg(all(test, unix, not(feature = "asuswrt-client")))]
 mod tun_tests;
 use config::Config;
 use listeners::{DnsListen, ListenerSet};
 pub(crate) use resources::Resources;
 use status::Status;
-#[cfg(not(feature = "asuswrt-client"))]
 use tun::TunDevice;
-#[cfg(feature = "asuswrt-client")]
-use tun_client::TunDevice;
 mod update;
 mod views;
 

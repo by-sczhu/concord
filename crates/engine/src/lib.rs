@@ -23,7 +23,6 @@ mod mesh_client;
     not(test),
     allow(dead_code, reason = "the engine hands it to the network it starts")
 )]
-#[cfg(not(feature = "asuswrt-client"))]
 mod mesh_state;
 pub mod mitm_types;
 mod ntp;

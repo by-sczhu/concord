@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use concord_common::Tasks;
-use concord_tun::{StackStats, StatsSnapshot};
+use concord_tun::StackStats;
 use tokio::sync::watch;
 
 use super::status::Status;
@@ -33,9 +33,10 @@ impl TunDevice {
 impl super::Engine {
     pub(super) async fn reconcile_tun(&self, _tun: &mut TunDevice, _applied: &Applied) {}
 
+    #[cfg(unix)]
     pub async fn start_inherited_tun(
         self: &Arc<Self>,
-        #[cfg(unix)] _fd: std::os::fd::OwnedFd,
+        _fd: std::os::fd::OwnedFd,
         _inherited: crate::InheritedTun,
     ) -> Result<(), crate::TunStartError> {
         Err(crate::TunStartError::Unavailable(
